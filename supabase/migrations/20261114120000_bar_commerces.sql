@@ -201,14 +201,16 @@ grant execute on function public.bar_enregistrer(uuid, jsonb, bigint) to authent
 -- ---------- BIG Gestion : ne pas créer d'entreprise pour un utilisateur de la caisse ----------
 -- Le déclencheur on_auth_user_created (fonction handle_new_user, inchangée)
 -- crée une entreprise BIG Gestion pour CHAQUE nouvel utilisateur Supabase.
--- Les utilisateurs de la caisse sont marqués app_metadata.app = 'bar' par la
--- fonction serveur (seule la clé service peut écrire app_metadata) : on
--- recrée le déclencheur à l'identique, avec une condition qui les ignore.
+-- On recrée le déclencheur à l'identique, avec une condition qui ignore les
+-- utilisateurs de la caisse. Ils sont reconnus à leur adresse technique
+-- (…@caisse-bar.invalid), présente dès la création : Supabase Auth n'ajoute
+-- app_metadata.app = 'bar' qu'après l'insertion, trop tard pour le déclencheur.
 -- Rien ne change pour les utilisateurs BIG Gestion.
 
 drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
   after insert on auth.users
   for each row
-  when (coalesce(new.raw_app_meta_data->>'app', '') <> 'bar')
+  when (coalesce(new.raw_app_meta_data->>'app', '') <> 'bar'
+        and coalesce(new.email, '') not ilike '%@caisse-bar.invalid')
   execute function public.handle_new_user();
